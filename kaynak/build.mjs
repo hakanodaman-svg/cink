@@ -1,0 +1,17 @@
+import fs from 'fs';import {build} from 'esbuild';import crypto from 'crypto';
+process.chdir(import.meta.dirname);
+const S='./',O='../';
+const r=await build({entryPoints:[S+'main.js'],bundle:true,minify:true,write:false,format:'iife',target:'chrome90',charset:'utf8'});
+const js=r.outputFiles[0].text.replace(/<\/script/gi,'<\\/script').replace(/<!--/g,'<\\!--');
+const f=(n,u)=>`@font-face{font-family:"Baloo 2";font-weight:700;font-display:swap;src:url(data:font/woff2;base64,${fs.readFileSync(`node_modules/@fontsource/baloo-2/files/baloo-2-${n}-700-normal.woff2`).toString('base64')}) format("woff2");unicode-range:${u}}`;
+const css=f('latin','U+0000-00FF,U+0131,U+0152-0153,U+2000-206F,U+20AC,U+2122')+f('latin-ext','U+0100-0130,U+0132-0151,U+0154-02FF,U+20A0-20AB,U+20AD-20CF');
+const html=fs.readFileSync(S+'index.html','utf8').replace('/*FONT*/',()=>css).replace('/*APP*/',()=>js);
+fs.writeFileSync(O+'index.html',html);
+const v=crypto.createHash('sha1').update(html).digest('hex').slice(0,8);
+fs.writeFileSync(O+'sw.js',`const C='cink-${v}',F=['./','manifest.webmanifest','icon-192.png','icon-512.png'];
+self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(F.map(u=>new Request(u,{cache:'reload'})))))});
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('cink-')&&x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
+self.addEventListener('fetch',e=>{if(e.request.method==='GET'&&new URL(e.request.url).origin===location.origin)e.respondWith(caches.open(C).then(c=>c.match(e.request.mode==='navigate'?'./':e.request,{ignoreSearch:true})).then(r=>r||fetch(e.request)))});
+`);
+fs.writeFileSync(O+'manifest.webmanifest',JSON.stringify({name:'Cink',short_name:'Cink',lang:'tr',start_url:'./',scope:'./',display:'standalone',background_color:'#c9ecdf',theme_color:'#c9ecdf',icons:[192,512].map(s=>({src:`icon-${s}.png`,sizes:`${s}x${s}`,type:'image/png',purpose:'any maskable'}))},null,1));
+console.log(fs.statSync(O+'index.html').size,v);
