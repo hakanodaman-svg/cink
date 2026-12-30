@@ -2,7 +2,7 @@
 
 SC03h kedi tipi mini termal yazıcı için küçük ve hızlı bir baskı uygulaması. Sunucu, hesap ve reklam yok. İlk açılıştan sonra internetsiz çalışır.
 
-**Durum (30 Aralık 2026):** Ekranlar kontrol edildi. Gerçek yazıcıyla baskı henüz denenmedi, yazıcıya giden komutlar da ayrıca test edilmedi.
+**Durum (30 Aralık 2026):** Hakan'ın SC03h yazıcısında çalışıyor ve basıyor. Albümüm ve Anime modu eklendi, bunların baskısı henüz denenmedi.
 
 ## Kullanım
 
@@ -14,6 +14,7 @@ Android'de Chrome ile, https adresinden açılır. Yazıcıyı telefonun Bluetoo
 - `sw.js`, `manifest.webmanifest`, `icon-*.png`: telefona kurulum ve internetsiz kullanım
 - `kaynak/printer.js`: Bluetooth bağlantısı ve yazıcı komutları
 - `kaynak/image.js`: resmi siyah-beyaz baskıya çevirme
+- `kaynak/album.js`: Albümüm, telefona eklenen resimler (yalnızca cihazda, IndexedDB)
 - `kaynak/chibi.js`: özgün anime karakter çizici
 - `kaynak/lib.js`: resim kategorileri ve arama
 - `kaynak/main.js`, `kaynak/index.html`: ekranlar

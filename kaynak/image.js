@@ -21,6 +21,22 @@ export function dither(src,bright=0){
     if(x+1<w)g[i+1]+=e;if(x+2<w)g[i+2]+=e;if(y+1<h){if(x)g[i+w-1]+=e;g[i+w]+=e;if(x+1<w)g[i+w+1]+=e}if(y+2<h)g[i+2*w]+=e}
   return m;
 }
+const blur=(g,w,h,r)=>{ // kutu bulanıklığı, iki yönde
+  const pass=(a,n,m,sn,sm)=>{const o=new Float32Array(a.length),k=2*r+1;for(let j=0;j<m;j++){let s=0;const at=i=>a[j*sm+Math.min(n-1,Math.max(0,i))*sn];for(let i=-r;i<=r;i++)s+=at(i);for(let i=0;i<n;i++){o[j*sm+i*sn]=s/k;s+=at(i+r+1)-at(i-r)}}return o};
+  return pass(pass(g,w,h,1,w),h,w,w,1)};
+// Anime: ince çizgiler tam siyah, gölgeler hafif noktalı
+export function anime(src,bright=0){
+  const w=src.width,h=src.height,d=ctx2(src).getImageData(0,0,w,h).data,g=new Float32Array(w*h),hist=new Uint32Array(256);
+  for(let i=0;i<g.length;i++){g[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;hist[g[i]|0]++}
+  let lo=0,hi=255,s=0;while(lo<254&&(s+=hist[lo])<g.length*.005)lo++;s=0;while(hi>lo+1&&(s+=hist[hi])<g.length*.08)hi--;hi=Math.max(hi,lo+40);
+  for(let i=0;i<g.length;i++)g[i]=Math.min(1,Math.max(0,(g[i]-lo)/(hi-lo)));
+  const near=blur(g,w,h,4),m=new Uint8Array(w*h),t=new Float32Array(w*h),line=.13+bright*.06,black=.2-bright*.08;
+  for(let i=0;i<g.length;i++){const ink=near[i]-g[i]>line||g[i]<black;const v=g[i]>.9?1:1-(1-g[i])*(.62-bright*.3);t[i]=ink?0:v;if(ink)m[i]=1}
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(m[i])continue;const b=t[i]<.5,e=(t[i]-(b?0:1))/8;if(b)m[i]=1;
+    if(x+1<w)t[i+1]+=e;if(x+2<w)t[i+2]+=e;if(y+1<h){if(x)t[i+w-1]+=e;t[i+w]+=e;if(x+1<w)t[i+w+1]+=e}if(y+2<h)t[i+2*w]+=e}
+  return m;
+}
+export const filter=(c,mode,b=0)=>mode==='anime'?anime(c,b):mode==='foto'?dither(c,b):mode==='boya'?outline(c,34-b*14,70):threshold(c,140-b*50);
 export function toCanvas(m,w,h){const c=canvas(w,h),x=ctx2(c),im=x.createImageData(w,h);for(let i=0;i<m.length;i++){const v=m[i]?0:255;im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v;im.data[i*4+3]=255}x.putImageData(im,0,0);return c}
 export function drawn(img,w,h){const c=canvas(w,h),x=ctx2(c);x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(img,0,0,w,h);return c}
 // Üstteki ve alttaki boşluğu atar: daha hızlı baskı, daha az kâğıt

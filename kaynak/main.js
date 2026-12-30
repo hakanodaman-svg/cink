@@ -1,6 +1,7 @@
 import {Printer,encode,W} from './printer.js';
 import {cats,endless,keysOf,nameOf,search,randomKey,mono,needsLine,TOTAL} from './lib.js';
-import {toCanvas,textMono,center,stack,drawn,dither,outline,threshold,trim} from './image.js';
+import {toCanvas,textMono,center,stack,drawn,filter,trim} from './image.js';
+import * as album from './album.js';
 const $=s=>document.querySelector(s),store={get(k,d){try{return JSON.parse(localStorage.getItem('cink.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('cink.'+k,JSON.stringify(v))}catch{}}};
 const set=store.get('set',{dark:3,speed:10}),pr=new Printer();
 let favs=store.get('favs',[]),recent=store.get('recent',[]),label=store.get('label','');
@@ -31,8 +32,10 @@ async function doPrint(job,btn,sharp){
 }
 /* ---- kütüphane ---- */
 let cat='anime',list=null,shown=0,gen=0;const STEP=30,grid=$('#grid'),memo=new Map();
+const isAlb=k=>k.startsWith('a:');
 async function thumb(k,box){
-  try{let c=memo.get(k);if(!c){const w=needsLine(k)?384:192,p=await mono(k,w);c=toCanvas(p.m,w,p.h);memo.set(k,c);if(memo.size>300)memo.delete(memo.keys().next().value)}
+  try{if(isAlb(k)){const a=await album.get(k.slice(2)),i=new Image();i.alt='';const u=URL.createObjectURL(a.blob);i.onload=i.onerror=()=>URL.revokeObjectURL(u);i.src=u;box.replaceChildren(i);return}
+    let c=memo.get(k);if(!c){const w=needsLine(k)?384:192,p=await mono(k,w);c=toCanvas(p.m,w,p.h);memo.set(k,c);if(memo.size>300)memo.delete(memo.keys().next().value)}
     const v=document.createElement('canvas');v.width=c.width;v.height=c.height;v.getContext('2d').drawImage(c,0,0);box.replaceChildren(v)}catch{box.remove()}
 }
 const seen=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){seen.unobserve(e.target);thumb(e.target.dataset.k,e.target)}}),{rootMargin:'500px'});
@@ -44,25 +47,33 @@ function fillGrid(){
 }
 function open(c,l=null){cat=c;list=l;shown=0;seen.disconnect();grid.replaceChildren();
   document.querySelectorAll('#cats button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===c));
-  $('#empty').hidden=!(l&&!l.length);$('#empty').textContent=c==='fav'?'Beğendiğin resimde kalbe dokun, burada birikir.':c==='son'?'Bastığın resimler burada durur.':'Bu adla resim çıkmadı.';
+  $('#empty').hidden=!(l&&!l.length);$('#empty').textContent=c==='album'?'Sevdiğin resimleri buraya ekle. Yalnızca bu telefonda durur.':c==='fav'?'Beğendiğin resimde kalbe dokun, burada birikir.':c==='son'?'Bastığın resimler burada durur.':'Bu adla resim çıkmadı.';
+  if(c==='album'){const b=el('button','pic plus','+');b.id='plus';b.setAttribute('aria-label','Resim ekle');grid.append(b)}
   fillGrid()}
-for(const[k,n]of[['fav','♥'],['son','Son'],...cats]){const b=el('button','',n);b.dataset.c=k;if(k==='fav')b.setAttribute('aria-label','Favoriler');b.onclick=()=>{$('#q').value='';open(k,k==='fav'?[...favs]:k==='son'?[...recent]:null);scrollTo(0,0)};$('#cats').append(b)}
-grid.onclick=e=>{const b=e.target.closest('.pic');if(b)show(b.dataset.k)};
+for(const[k,n]of[['fav','♥'],['son','Son'],['album','Albümüm'],...cats]){const b=el('button','',n);b.dataset.c=k;if(k==='fav')b.setAttribute('aria-label','Favoriler');b.onclick=()=>{$('#q').value='';open(k,k==='fav'?[...favs]:k==='son'?[...recent]:k==='album'?album.ids.map(i=>'a:'+i):null);scrollTo(0,0)};$('#cats').append(b)}
+grid.onclick=e=>{const b=e.target.closest('.pic');if(b)b.id==='plus'?$('#files').click():show(b.dataset.k)};
+async function addAll(fs){let n=0,bad=0;for(const f of fs){try{await album.add(f);n++;toast(`Ekleniyor ${n} / ${fs.length}`)}catch{bad++}}
+  if(n)navigator.storage?.persist?.();open('album',album.ids.map(i=>'a:'+i));$('[data-c=album]').scrollIntoView({inline:'center',block:'nearest'});toast(n?`${n} resim eklendi.`+(bad?` ${bad} dosya açılamadı.`:''):'Resimler eklenemedi. JPG ya da PNG dene.')}
+$('#files').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)addAll(fs)};
 $('#q').placeholder=`${TOTAL} resimde ara`;
 let qT;$('#q').oninput=e=>{clearTimeout(qT);qT=setTimeout(()=>{const q=e.target.value;q.trim()?open('ara',search(q)):open('anime')},150)};
 /* ---- önizleme ---- */
-let cur,size=store.get('size',384),job,ver=0;const dlg=$('#sheet');
+let curA,cur,size=store.get('size',384),job,ver=0;const dlg=$('#sheet');
 async function draw(){const v=++ver,k=cur;try{
-  let p=await mono(k,size);if(size<W)p=center(p,size);
+  let p;if(isAlb(k)){const a=curA?.id===+k.slice(2)?curA:await album.get(k.slice(2));if(!a)throw new Error('Bu resim silinmiş.');if(v!==ver)return;curA=a;const i=await createImageBitmap(a.blob),h=Math.round(size*i.height/i.width),c=drawn(i,size,h);i.close();p=trim(filter(c,a.mode,0),size,h);press('#amodes',a.mode)}else p=await mono(k,size);if(size<W)p=center(p,size);
   const t=label.trim()?textMono(label.trim(),size<W?40:56):null;const j=t?stack(p,t):p;if(v!==ver)return;
   job=j;$('#paper').replaceChildren(toCanvas(job.m,W,job.h))}catch(e){toast(say(e))}}
-function show(k){cur=k;job=null;$('#fav').setAttribute('aria-pressed',favs.includes(k));$('#label').value=label;$('#title').textContent=nameOf(k);sizes();draw();if(!dlg.open)dlg.showModal()}
+function show(k){cur=k;job=null;$('#amodes').hidden=$('#del').hidden=!isAlb(k);$('#fav').setAttribute('aria-pressed',favs.includes(k));$('#label').value=label;$('#title').textContent=isAlb(k)?'Albümüm':nameOf(k);sizes();draw();if(!dlg.open)dlg.showModal()}
 function sizes(){document.querySelectorAll('#sizes button').forEach(b=>b.setAttribute('aria-pressed',+b.value===size))}
 $('#sizes').onclick=e=>{const b=e.target.closest('button');if(!b)return;size=+b.value;store.set('size',size);sizes();draw()};
 $('#label').oninput=e=>{label=e.target.value;store.set('label',label);draw()};
 $('#fav').onclick=()=>{favs=favs.includes(cur)?favs.filter(k=>k!==cur):[cur,...favs];store.set('favs',favs);$('#fav').setAttribute('aria-pressed',favs.includes(cur))};
 $('#print').onclick=async()=>{const k=cur;if(await doPrint(job,$('#print'),true)){recent=[k,...recent.filter(x=>x!==k)].slice(0,60);store.set('recent',recent)}};
-$('#again').onclick=()=>show(randomKey());
+const press=(s,v)=>document.querySelectorAll(s+' button').forEach(x=>x.setAttribute('aria-pressed',x.value===v));
+const lucky=()=>album.ids.length&&Math.random()<.5?'a:'+album.ids[Math.floor(Math.random()*album.ids.length)]:randomKey();
+$('#again').onclick=()=>show(lucky());
+$('#amodes').onclick=async e=>{const b=e.target.closest('button');if(!b||!curA)return;curA.mode=b.value;press('#amodes',b.value);draw();try{await album.put(curA)}catch{}};
+$('#del').onclick=async()=>{if(!confirm('Bu resim albümden silinsin mi?'))return;const k=cur;await album.remove(k.slice(2));favs=favs.filter(x=>x!==k);recent=recent.filter(x=>x!==k);store.set('favs',favs);store.set('recent',recent);dlg.close();if(cat==='album')open('album',album.ids.map(i=>'a:'+i))};
 document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-close]'))d.close()}));
 /* ---- yazı ---- */
 let align='center',tJob;const ta=$('#text');ta.value=store.get('text','');$('#tsize').value=store.get('tsize',56);
@@ -71,16 +82,16 @@ ta.oninput=$('#tsize').oninput=drawText;
 $('#align').onclick=e=>{const b=e.target.closest('button');if(!b)return;align=b.value;document.querySelectorAll('#align button').forEach(x=>x.setAttribute('aria-pressed',x===b));drawText()};
 $('#tprint').onclick=()=>doPrint(tJob,$('#tprint'),true);
 /* ---- fotoğraf ---- */
-let photo,mode='foto',fJob;
+let photo,mode='anime',fJob;
 function drawPhoto(){if(!photo)return;const h=Math.min(2400,Math.round(W*photo.height/photo.width)),c=drawn(photo,W,h),b=+$('#bright').value;
-  const m=mode==='foto'?dither(c,b):mode==='boya'?outline(c,34-b*14,70):threshold(c,140-b*50);fJob={m,h};$('#fpaper').replaceChildren(toCanvas(m,W,h));$('#fopts').hidden=false;$('#pick').textContent='Başka fotoğraf seç'}
+  const m=filter(c,mode,b);fJob={m,h};$('#fpaper').replaceChildren(toCanvas(m,W,h));$('#fopts').hidden=false;$('#pick').textContent='Başka fotoğraf seç'}
 $('#pick').onclick=()=>$('#file').click();
 $('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{photo=await createImageBitmap(f);drawPhoto()}catch{toast('Bu dosya açılamadı. JPG ya da PNG dene.')}};
 $('#bright').oninput=drawPhoto;
 $('#modes').onclick=e=>{const b=e.target.closest('button');if(!b)return;mode=b.value;document.querySelectorAll('#modes button').forEach(x=>x.setAttribute('aria-pressed',x===b));drawPhoto()};
 $('#fprint').onclick=()=>doPrint(fJob,$('#fprint'),mode!=='foto');
 /* ---- sekmeler ---- */
-$('nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='surprise')return show(randomKey());
+$('nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='surprise')return show(lucky());
   document.querySelectorAll('nav [data-t]').forEach(x=>x.setAttribute('aria-pressed',x===b));document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!==b.dataset.t);if(b.dataset.t==='yazi')drawText();scrollTo(0,0)};
 /* ---- ayarlar ---- */
 for(const k of['dark','speed']){const i=$('#'+k);i.value=k==='speed'?35-set.speed:set[k];i.oninput=()=>{set[k]=k==='speed'?35-+i.value:+i.value;store.set('set',set)}}
@@ -90,4 +101,6 @@ $('#gear').onclick=()=>$('#settings').showModal();
 document.fonts.load('700 40px "Baloo 2"','ağışçöüİ').then(()=>{if(dlg.open)draw()});
 open('anime');status();
 if(pr.supported){pr.restore().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pr.dev&&!pr.connected)pr.open().catch(()=>{})});setInterval(()=>document.hidden||pr.ping(),30000)}
-if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+album.load().then(async()=>{const s=await album.takeShared();if(s.length)await addAll(s);if(location.search)history.replaceState(null,'','./')}).catch(()=>{});
+if('serviceWorker'in navigator&&location.protocol.startsWith('http')){const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js').catch(()=>{});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!pr.connected&&!pr.opening&&!document.querySelector('dialog[open]')&&!location.search)location.reload()})}
