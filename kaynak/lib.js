@@ -1,4 +1,4 @@
-import PICS from './pics.json';import STYLES from './styles.json';
+import PICS from './pics.json';import STYLES from './styles.json';import CINK from './cinkanime.json';
 import {Style,Avatar} from '@dicebear/core/lite';import {chibi} from './chibi.js';
 import {loadSvg,outline,threshold,drawn,trim} from './image.js';
 const G={
@@ -13,13 +13,15 @@ const cache={};
 function av(n,s,o){cache[n]??=new Style(STYLES[n]);return new Avatar(cache[n],{seed:'p'+s,backgroundColor:['#ffffff'],...o}).toString()}
 const NAMES={hayvan:'Hayvanlar',masal:'Masal ve parti',yiyecek:'Tatlı ve yemek',yuz:'Yüzler ve kalpler',cicek:'Çiçekler',gok:'Gökyüzü',insan:'İnsanlar',oyun:'Spor ve müzik',giysi:'Giysiler',tasit:'Taşıtlar',yer:'Yerler',esya:'Eşyalar'};
 const byId={};for(const k in PICS)for(const p of PICS[k])byId[p[0]]=p;
-export const TOTAL=Object.keys(byId).length;
-export const cats=[...Object.keys(G).slice(0,6).map(k=>[k,G[k][0]]),...Object.keys(NAMES).map(k=>[k,NAMES[k]]),...Object.keys(G).slice(6).map(k=>[k,G[k][0]])];
+export const TOTAL=Object.keys(byId).length+CINK.length;
+export const cinkUrls=CINK.map(c=>`cink-anime/${c[0]}.webp`);export const cinkUrl=k=>`cink-anime/${k.slice(2)}.webp`;
+export const randomCink=()=>'k:'+CINK[Math.floor(Math.random()*CINK.length)][0];
+export const cats=[['cink','Cink Anime'],...Object.keys(G).slice(0,6).map(k=>[k,G[k][0]]),...Object.keys(NAMES).map(k=>[k,NAMES[k]]),...Object.keys(G).slice(6).map(k=>[k,G[k][0]])];
 export const endless=k=>k in G;
-export const keysOf=(c,from,n)=>c in G?Array.from({length:n},(_,i)=>`${c}:${from+i}`):(PICS[c]||[]).slice(from,from+n).map(p=>'p:'+p[0]);
+export const keysOf=(c,from,n)=>c==='cink'?CINK.slice(from,from+n).map(x=>'k:'+x[0]):c in G?Array.from({length:n},(_,i)=>`${c}:${from+i}`):(PICS[c]||[]).slice(from,from+n).map(p=>'p:'+p[0]);
 const low=s=>s.toLocaleLowerCase('tr');
-export const nameOf=k=>{const[a,b]=k.split(':');return a==='p'?byId[b]?.[1]??'':G[a]?.[0]??''};
-export function search(q){const w=low(q).trim().split(/\s+/),hit=[];for(const id in byId){const p=byId[id],n=low(p[1]),t=n+' '+low(p[2]);if(w.every(x=>t.includes(x)))hit.push([w.every(x=>(' '+n).includes(' '+x))?0:1,id])}return hit.sort((a,b)=>a[0]-b[0]).map(h=>'p:'+h[1])}
+export const nameOf=k=>{const[a,b]=k.split(':');return a==='k'?'Cink Anime':a==='p'?byId[b]?.[1]??'':G[a]?.[0]??''};
+export function search(q){const w=low(q).trim().split(/\s+/),hit=[];for(const id in byId){const p=byId[id],n=low(p[1]),t=n+' '+low(p[2]);if(w.every(x=>t.includes(x)))hit.push([w.every(x=>(' '+n).includes(' '+x))?0:1,id])}return[...CINK.filter(c=>w.every(x=>('cink anime '+c[1]).split(' ').some(y=>y.startsWith(x)))).map(c=>'k:'+c[0]),...hit.sort((a,b)=>a[0]-b[0]).map(h=>'p:'+h[1])]}
 export function randomKey(){const r=Math.random(),g=Object.keys(G);if(r<.55){return`${g[Math.floor(Math.random()*6)]}:${Math.floor(Math.random()*1e5)}`}const c=['hayvan','masal','yiyecek','cicek','gok'],l=PICS[c[Math.floor(Math.random()*5)]];return'p:'+l[Math.floor(Math.random()*l.length)][0]}
 export const svgOf=k=>{const[a,b]=k.split(':');if(a==='p'){const p=byId[b];return p&&`<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 4 64 64">${p[3]}</svg>`}return G[a]?.[1](+b)};
 export const needsLine=k=>!!G[k.split(':')[0]]?.[2];

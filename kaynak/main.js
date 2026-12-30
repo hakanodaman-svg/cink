@@ -1,5 +1,5 @@
 import {Printer,encode,W} from './printer.js';
-import {cats,endless,keysOf,nameOf,search,randomKey,mono,needsLine,TOTAL} from './lib.js';
+import {cats,endless,keysOf,nameOf,search,randomKey,mono,needsLine,TOTAL,cinkUrl,cinkUrls,randomCink} from './lib.js';
 import {toCanvas,textMono,center,stack,drawn,filter,trim} from './image.js';
 import * as album from './album.js';
 const $=s=>document.querySelector(s),store={get(k,d){try{return JSON.parse(localStorage.getItem('cink.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('cink.'+k,JSON.stringify(v))}catch{}}};
@@ -31,10 +31,14 @@ async function doPrint(job,btn,sharp){
   }catch(e){toast(say(e),6000)}finally{btn.disabled=false;btn.firstElementChild.textContent=old;fill(0)}
 }
 /* ---- kütüphane ---- */
-let cat='anime',list=null,shown=0,gen=0;const STEP=30,grid=$('#grid'),memo=new Map();
-const isAlb=k=>k.startsWith('a:');
+let cat='cink',list=null,shown=0,gen=0;const STEP=30,grid=$('#grid'),memo=new Map();
+const isAlb=k=>k.startsWith('a:'),isCink=k=>k.startsWith('k:');
+const kmode=store.get('kmode',{});
+async function picture(k){if(isAlb(k))return album.get(k.slice(2));const r=await fetch(cinkUrl(k));if(!r.ok)throw new Error('Resim indirilemedi. İnternet var mı?');return{id:k,blob:await r.blob(),mode:kmode[k]||'anime'}}
+const keyId=k=>isAlb(k)?+k.slice(2):k;
 async function thumb(k,box){
-  try{if(isAlb(k)){const a=await album.get(k.slice(2)),i=new Image();i.alt='';const u=URL.createObjectURL(a.blob);i.onload=i.onerror=()=>URL.revokeObjectURL(u);i.src=u;box.replaceChildren(i);return}
+  try{if(isCink(k)){const i=new Image();i.alt='';i.onerror=()=>box.remove();i.src=cinkUrl(k);box.replaceChildren(i);return}
+    if(isAlb(k)){const a=await album.get(k.slice(2)),i=new Image();i.alt='';const u=URL.createObjectURL(a.blob);i.onload=i.onerror=()=>URL.revokeObjectURL(u);i.src=u;box.replaceChildren(i);return}
     let c=memo.get(k);if(!c){const w=needsLine(k)?384:192,p=await mono(k,w);c=toCanvas(p.m,w,p.h);memo.set(k,c);if(memo.size>300)memo.delete(memo.keys().next().value)}
     const v=document.createElement('canvas');v.width=c.width;v.height=c.height;v.getContext('2d').drawImage(c,0,0);box.replaceChildren(v)}catch{box.remove()}
 }
@@ -56,23 +60,23 @@ async function addAll(fs){let n=0,bad=0;for(const f of fs){try{await album.add(f
   if(n)navigator.storage?.persist?.();open('album',album.ids.map(i=>'a:'+i));$('[data-c=album]').scrollIntoView({inline:'center',block:'nearest'});toast(n?`${n} resim eklendi.`+(bad?` ${bad} dosya açılamadı.`:''):'Resimler eklenemedi. JPG ya da PNG dene.')}
 $('#files').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)addAll(fs)};
 $('#q').placeholder=`${TOTAL} resimde ara`;
-let qT;$('#q').oninput=e=>{clearTimeout(qT);qT=setTimeout(()=>{const q=e.target.value;q.trim()?open('ara',search(q)):open('anime')},150)};
+let qT;$('#q').oninput=e=>{clearTimeout(qT);qT=setTimeout(()=>{const q=e.target.value;q.trim()?open('ara',search(q)):open('cink')},150)};
 /* ---- önizleme ---- */
 let curA,cur,size=store.get('size',384),job,ver=0;const dlg=$('#sheet');
 async function draw(){const v=++ver,k=cur;try{
-  let p;if(isAlb(k)){const a=curA?.id===+k.slice(2)?curA:await album.get(k.slice(2));if(!a)throw new Error('Bu resim silinmiş.');if(v!==ver)return;curA=a;const i=await createImageBitmap(a.blob),h=Math.round(size*i.height/i.width),c=drawn(i,size,h);i.close();p=trim(filter(c,a.mode,0),size,h);press('#amodes',a.mode)}else p=await mono(k,size);if(size<W)p=center(p,size);
+  let p;if(isAlb(k)||isCink(k)){const a=curA?.id===keyId(k)?curA:await picture(k);if(!a)throw new Error('Bu resim silinmiş.');if(v!==ver)return;curA=a;const i=await createImageBitmap(a.blob),h=Math.round(size*i.height/i.width),c=drawn(i,size,h);i.close();p=trim(filter(c,a.mode,0),size,h);press('#amodes',a.mode)}else p=await mono(k,size);if(size<W)p=center(p,size);
   const t=label.trim()?textMono(label.trim(),size<W?40:56):null;const j=t?stack(p,t):p;if(v!==ver)return;
   job=j;$('#paper').replaceChildren(toCanvas(job.m,W,job.h))}catch(e){toast(say(e))}}
-function show(k){cur=k;job=null;$('#amodes').hidden=$('#del').hidden=!isAlb(k);$('#fav').setAttribute('aria-pressed',favs.includes(k));$('#label').value=label;$('#title').textContent=isAlb(k)?'Albümüm':nameOf(k);sizes();draw();if(!dlg.open)dlg.showModal()}
+function show(k){cur=k;job=null;$('#del').hidden=!isAlb(k);$('#amodes').hidden=!isAlb(k)&&!isCink(k);$('#fav').setAttribute('aria-pressed',favs.includes(k));$('#label').value=label;$('#title').textContent=isAlb(k)?'Albümüm':nameOf(k);sizes();draw();if(!dlg.open)dlg.showModal()}
 function sizes(){document.querySelectorAll('#sizes button').forEach(b=>b.setAttribute('aria-pressed',+b.value===size))}
 $('#sizes').onclick=e=>{const b=e.target.closest('button');if(!b)return;size=+b.value;store.set('size',size);sizes();draw()};
 $('#label').oninput=e=>{label=e.target.value;store.set('label',label);draw()};
 $('#fav').onclick=()=>{favs=favs.includes(cur)?favs.filter(k=>k!==cur):[cur,...favs];store.set('favs',favs);$('#fav').setAttribute('aria-pressed',favs.includes(cur))};
 $('#print').onclick=async()=>{const k=cur;if(await doPrint(job,$('#print'),true)){recent=[k,...recent.filter(x=>x!==k)].slice(0,60);store.set('recent',recent)}};
 const press=(s,v)=>document.querySelectorAll(s+' button').forEach(x=>x.setAttribute('aria-pressed',x.value===v));
-const lucky=()=>album.ids.length&&Math.random()<.5?'a:'+album.ids[Math.floor(Math.random()*album.ids.length)]:randomKey();
+const lucky=()=>Math.random()<.45?randomCink():album.ids.length&&Math.random()<.5?'a:'+album.ids[Math.floor(Math.random()*album.ids.length)]:randomKey();
 $('#again').onclick=()=>show(lucky());
-$('#amodes').onclick=async e=>{const b=e.target.closest('button');if(!b||!curA)return;curA.mode=b.value;press('#amodes',b.value);draw();try{await album.put(curA)}catch{}};
+$('#amodes').onclick=async e=>{const b=e.target.closest('button');if(!b||!curA)return;curA.mode=b.value;press('#amodes',b.value);draw();if(isCink(cur)){kmode[cur]=b.value;store.set('kmode',kmode);return}try{await album.put(curA)}catch{}};
 $('#del').onclick=async()=>{if(!confirm('Bu resim albümden silinsin mi?'))return;const k=cur;await album.remove(k.slice(2));favs=favs.filter(x=>x!==k);recent=recent.filter(x=>x!==k);store.set('favs',favs);store.set('recent',recent);dlg.close();if(cat==='album')open('album',album.ids.map(i=>'a:'+i))};
 document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-close]'))d.close()}));
 /* ---- yazı ---- */
@@ -99,8 +103,10 @@ $('#all').onclick=async()=>{$('#settings').close();await connect(true)};
 $('#gear').onclick=()=>$('#settings').showModal();
 /* ---- açılış ---- */
 document.fonts.load('700 40px "Baloo 2"','ağışçöüİ').then(()=>{if(dlg.open)draw()});
-open('anime');status();
+open('cink');status();
 if(pr.supported){pr.restore().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pr.dev&&!pr.connected)pr.open().catch(()=>{})});setInterval(()=>document.hidden||pr.ping(),30000)}
 album.load().then(async()=>{const s=await album.takeShared();if(s.length)await addAll(s);if(location.search)history.replaceState(null,'','./')}).catch(()=>{});
+// Cink Anime resimlerini arkada indirir, sonra internetsiz de açılır
+if('serviceWorker'in navigator)navigator.serviceWorker.ready.then(()=>setTimeout(async()=>{if(!navigator.serviceWorker.controller)return;for(const u of cinkUrls)try{if(!await caches.match(u))await fetch(u)}catch{break}},4000));
 if('serviceWorker'in navigator&&location.protocol.startsWith('http')){const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js').catch(()=>{});
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!pr.connected&&!pr.opening&&!document.querySelector('dialog[open]')&&!location.search)location.reload()})}
