@@ -1,4 +1,4 @@
-const C='cink-2c47e8ed',F=['./','manifest.webmanifest','icon-192.png','icon-512.png'];
+const C='cink-366e9f93',F=['./','manifest.webmanifest','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(F.map(u=>new Request(u,{cache:'reload'})))))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('cink-')&&x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
 const kaydet=fs=>new Promise((ok,no)=>{const r=indexedDB.open('cink',1);r.onupgradeneeded=()=>{r.result.createObjectStore('album',{keyPath:'id'});r.result.createObjectStore('gelen',{autoIncrement:true})};r.onerror=()=>no(r.error);r.onsuccess=()=>{const t=r.result.transaction('gelen','readwrite');fs.forEach(f=>t.objectStore('gelen').add(f));t.oncomplete=()=>{r.result.close();ok()};t.onerror=()=>no(t.error)}});
